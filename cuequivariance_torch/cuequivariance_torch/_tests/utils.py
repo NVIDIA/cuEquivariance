@@ -113,6 +113,20 @@ def verify_trt(module, onnx_module, inputs, dtype):
     torch.cuda.empty_cache()
 
 
+def skip_if_method_unavailable(method: str | None) -> None:
+    """Skip tests that explicitly exercise a CUDA implementation."""
+    if method not in (
+        "segmented_transpose",
+        "uniform_1d",
+        "fused_tp",
+        "indexed_linear",
+    ):
+        return
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA is not available")
+    pytest.importorskip("cuequivariance_ops_torch")
+
+
 def find_dtype(inputs, fallback_dtype):
     if isinstance(inputs, torch.Tensor):
         return inputs.dtype

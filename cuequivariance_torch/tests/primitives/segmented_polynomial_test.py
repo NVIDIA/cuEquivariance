@@ -16,7 +16,11 @@ from typing import Dict, List, Optional
 
 import pytest
 import torch
-from cuequivariance_torch._tests.utils import module_with_mode, tol_dict
+from cuequivariance_torch._tests.utils import (
+    module_with_mode,
+    skip_if_method_unavailable,
+    tol_dict,
+)
 
 import cuequivariance as cue
 import cuequivariance_torch as cuet
@@ -221,6 +225,7 @@ def run_segmented_polynomial_test(
 ):
     if not torch.cuda.is_available():
         pytest.skip("CUDA is not available")
+    skip_if_method_unavailable(method)
     if grad and mode == "jit":
         pytest.skip("torch.jit.trace does not work with inline autograd")
     if grad and backward and dtype.itemsize <= 2:
