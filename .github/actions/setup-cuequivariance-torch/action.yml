@@ -1,6 +1,18 @@
 name: 'Setup cuequivariance-torch'
 description: 'Install cuequivariance-torch with all PyTorch dependencies'
 
+inputs:
+  use-gpu:
+    description: 'Install the nightly CUDA backend (cuequivariance-ops-torch) built for the CUDA version of PyTorch. Needs the two inputs below.'
+    required: false
+    default: 'false'
+  nightly-wheels-user:
+    description: 'Account that can read the nightly wheels of the CUDA backend'
+    required: false
+  nightly-wheels-token:
+    description: 'Token of that account'
+    required: false
+
 runs:
   using: 'composite'
   steps:
@@ -9,6 +21,21 @@ runs:
       run: |
         uv pip install -U pytest torch e3nn
     
+    - name: Install the CUDA backend
+      if: inputs.use-gpu == 'true'
+      shell: bash
+      env:
+        NIGHTLY_WHEELS_USER: ${{ inputs.nightly-wheels-user }}
+        NIGHTLY_WHEELS_TOKEN: ${{ inputs.nightly-wheels-token }}
+      run: |
+        wheels="$RUNNER_TEMP/backend-wheels"
+        .github/scripts/fetch_nightly_backend_wheels.sh "$wheels"
+        CUDA_MAJOR=$(python -c "import torch; print(torch.version.cuda.split('.')[0])")
+        # --no-cache: these wheels must not enter the uv cache, which is saved for other runs.
+        uv pip install --no-cache \
+          "$wheels"/cuequivariance_ops_cu${CUDA_MAJOR}-*.whl \
+          "$wheels"/cuequivariance_ops_torch_cu${CUDA_MAJOR}-*.whl
+
     - name: Clean and install packages
       shell: bash
       run: |
@@ -21,3 +48,10 @@ runs:
       run: |
         python -c "import cuequivariance; print('cue', cuequivariance.__version__)"
         python -c "import cuequivariance_torch; print('cuet', cuequivariance_torch.__version__)"
+
+    - name: Verify the GPU and the CUDA backend
+      if: inputs.use-gpu == 'true'
+      shell: bash
+      run: |
+        python -c "import torch; assert torch.cuda.is_available(); print('GPU', torch.cuda.get_device_name())"
+        python -c "import torch, cuequivariance_ops_torch; print('cue ops torch', cuequivariance_ops_torch.__version__)"
