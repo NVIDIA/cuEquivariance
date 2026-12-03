@@ -401,6 +401,8 @@ def test_segmented_polynomial_dytpes(
     # Unsupported combinations
     if method == "fused_tp" and name == "symmetric_contraction":
         pytest.skip("Skipping fused TP for symmetric contraction: unsupported")
+    if method == "fused_tp" and device == torch.device("cpu"):
+        pytest.skip("Skipping fused TP on the CPU: unsupported")
     if (
         method == "fused_tp"
         and math_dtype in [torch.float32, None]
