@@ -31,8 +31,10 @@ class TransposeIrrepsLayout(torch.nn.Module):
         source (IrrepsLayout): The source layout.
         target (IrrepsLayout): The target layout.
         device (torch.device, optional): The device to use for the operation.
-        method (str, optional): The implementation to use. By default a CUDA kernel is used if
-            ``cuequivariance_ops_torch`` and CUDA are available, otherwise a PyTorch implementation.
+        method (str, optional): The implementation to use. By default it is chosen at each call:
+            the CUDA kernel if ``cuequivariance_ops_torch`` is available and the input is on a GPU,
+            otherwise a PyTorch implementation. A layer built without ``cuequivariance_ops_torch``
+            always uses the PyTorch implementation, also after it is saved and loaded.
             ``"naive"`` always uses the PyTorch implementation. ``"segmented_transpose"`` always uses
             the CUDA kernel and raises ``ImportError`` if ``cuequivariance_ops_torch`` is not available.
     """
@@ -107,9 +109,8 @@ class TransposeSegments(torch.nn.Module):
             if method == "segmented_transpose":
                 segmented_polynomial.require_backend(method)
                 self.f = _transpose(info).to(device=device)
-            elif method is None:
-                if segmented_polynomial.HAS_CUE_OPS and torch.cuda.is_available():
-                    self.f = _transpose(info).to(device=device)
+            elif method is None and segmented_polynomial.HAS_CUE_OPS:
+                self.f = _transpose_any_device(info, segments).to(device=device)
 
             if self.f is None:
                 self.f = _transpose_segments_fx(segments).to(device=device)
@@ -173,16 +174,34 @@ def _transpose_info(
     return torch.IntTensor(info).to(device=device)
 
 
-try:
-    from cuequivariance_ops_torch import segmented_transpose
-except ImportError:
-    pass
-
-
 class _transpose(torch.nn.Module):
     def __init__(self, info: torch.IntTensor):
         super().__init__()
         self.register_buffer("_info", info, persistent=False)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        from cuequivariance_ops_torch import segmented_transpose
+
         return segmented_transpose(x, self._info, True)
+
+
+# torch.fx records a call to this function as one step, so the device is checked when the graph runs
+@torch.fx.wrap
+def _transpose_on_input_device(
+    x: torch.Tensor, info: torch.Tensor, cpu_steps: torch.nn.Module
+) -> torch.Tensor:
+    if x.is_cuda and segmented_polynomial.HAS_CUE_OPS:
+        from cuequivariance_ops_torch import segmented_transpose
+
+        return segmented_transpose(x, info, True)
+    return cpu_steps(x)
+
+
+class _transpose_any_device(torch.nn.Module):
+    def __init__(self, info: torch.IntTensor, segments: list[tuple[int, int]]):
+        super().__init__()
+        self.register_buffer("_info", info, persistent=False)
+        self.cpu_steps = _transpose_segments_fx(segments)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return _transpose_on_input_device(x, self._info, self.cpu_steps)

@@ -10,6 +10,10 @@
 - [Torch] A layer saved with `torch.save` keeps the method it was using. If that was a CUDA method the library chose, because `method` was not passed, and `cuequivariance_ops_torch` cannot be imported where the layer is loaded, it falls back to `"naive"` with a warning. A CUDA method that was passed explicitly to a layer or to `cuet.SegmentedPolynomial` raises `ImportError` during `torch.load` there. Layers saved by earlier versions stored the method they were using, and are loaded as if it had been passed explicitly.
 - [Torch] Removed the undocumented `method` attribute of `cuet.ChannelWiseTensorProduct`, `cuet.FullyConnectedTensorProduct`, `cuet.Linear`, `cuet.SymmetricContraction`, `cuet.SphericalHarmonics`, `cuet.Rotation` and `cuet.Inversion`. The method in use is `layer.f.method`.
 
+### Fixed
+
+- [Torch] `cuet.TransposeIrrepsLayout` and `cuet.TransposeSegments` with no `method` choose between the CUDA kernel and the PyTorch implementation at each call, from the device of the input and whether `cuequivariance_ops_torch` can be imported. They used to choose at construction from `torch.cuda.is_available()`, so a CPU input failed on a machine with a GPU. A graph traced with `torch.fx` makes the same choice when it runs, and so does a layer that was saved and loaded, so it runs where `cuequivariance_ops_torch` is missing. A layer built without `cuequivariance_ops_torch` keeps using the PyTorch implementation, also after it is saved and loaded. One built with `method="segmented_transpose"` loads without `cuequivariance_ops_torch` and raises `ImportError` when it is first called.
+
 ### Added
 
 - [Torch] `method` argument on `cuet.TransposeIrrepsLayout`, `cuet.TransposeSegments` and `cuet.layers.FullyConnectedTensorProductConv`.
