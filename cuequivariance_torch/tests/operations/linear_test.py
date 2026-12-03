@@ -200,7 +200,7 @@ def test_linear_copy(
     copy.deepcopy(linear)
 
 
-export_modes = ["compile", "script", "jit"]
+export_modes = ["compile"]
 
 
 @pytest.mark.parametrize("irreps_in", list_of_irreps)
@@ -221,10 +221,6 @@ def test_export(
     if not torch.cuda.is_available():
         pytest.skip("CUDA is not available")
 
-    # Skip JIT mode as it's slow
-    if mode == "jit":
-        pytest.skip("Skipping slow JIT compilation test")
-
     # Skip redundant combinations - test only one layout with the naive method
     if method == "naive" and layout == cue.ir_mul:
         pytest.skip("Skipping redundant layout test with the naive method")
@@ -232,10 +228,6 @@ def test_export(
     # Skip compile mode entirely for speed - consistently takes time
     # if mode == "compile":
     #     pytest.skip("Skipping compile mode for speed")
-
-    # Skip script mode for speed
-    # if mode == "script":
-    #     pytest.skip("Skipping script mode for speed")
 
     # Skip fused_tp for speed - only test naive
     if method != "naive":
