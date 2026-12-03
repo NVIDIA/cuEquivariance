@@ -34,12 +34,37 @@ from cuequivariance_torch.primitives.segmented_polynomial_uniform_1d import (
 
 import cuequivariance as cue
 
+CUE_OPS_ERROR = None
 try:
     import cuequivariance_ops_torch  # noqa: F401
 
     HAS_CUE_OPS = True
-except ImportError:
+except ImportError as e:
     HAS_CUE_OPS = False
+    CUE_OPS_ERROR = e
+
+METHODS = ("naive", "uniform_1d", "fused_tp", "indexed_linear")
+DEFAULT_PREFERRED_METHOD = "uniform_1d"
+
+
+def default_method(preferred: str) -> str:
+    """Method for a caller that did not choose one: ``preferred`` if ``cuequivariance_ops_torch`` imports, else ``"naive"``."""
+    if HAS_CUE_OPS:
+        return preferred
+    warnings.warn(
+        f"cuequivariance_ops_torch is not available ({CUE_OPS_ERROR}). "
+        "Falling back to naive implementation."
+    )
+    return "naive"
+
+
+def require_backend(method: str) -> None:
+    """Raise if the caller chose ``method`` and ``cuequivariance_ops_torch`` does not import."""
+    if not HAS_CUE_OPS:
+        raise ImportError(
+            f"method={method!r} requires cuequivariance_ops_torch, which is not available. "
+            "Pass method='naive' to run without it."
+        ) from CUE_OPS_ERROR
 
 
 class SegmentedPolynomial(nn.Module):
@@ -54,6 +79,14 @@ class SegmentedPolynomial(nn.Module):
             - ``"uniform_1d"``: Uses a CUDA implementation for polynomials with a single uniform mode.
             - ``"fused_tp"``: Uses a CUDA implementation for polynomials with 3- and 4-operand contractions.
             - ``"indexed_linear"``: Uses a CUDA implementation for linear layers with indexed weights.
+
+            The CUDA methods need ``cuequivariance_ops_torch``. Passing one of them when it
+            cannot be imported raises ``ImportError``.
+
+            ``None`` chooses ``preferred_method`` if ``cuequivariance_ops_torch`` can be imported,
+            otherwise ``"naive"``. A module saved with ``torch.save`` keeps the method it was using.
+            A method that was chosen this way falls back to ``"naive"`` if ``cuequivariance_ops_torch``
+            cannot be imported where the module is loaded.
 
         math_dtype: Optional data type for computational operations.
             If specified, internal buffers will be of this dtype,
@@ -85,7 +118,10 @@ class SegmentedPolynomial(nn.Module):
             -1 means the math_dtype is used.
             Default is 0 if there are input tensors, otherwise -1.
         name: Optional name for the operation. Defaults to "segmented_polynomial".
-        options: Optional dictionary of method-specific options.
+        options: Optional dictionary of method-specific options. ``fused_tp_default_math_dtype``
+            supplies the default for ``"fused_tp"`` when ``math_dtype`` is omitted.
+        preferred_method: The CUDA method to choose when ``method`` is ``None``. If it is ``None`` too,
+            ``"uniform_1d"`` is chosen and a warning asks for ``method`` to be passed.
 
     Examples:
         Basic usage with spherical harmonics:
@@ -141,15 +177,18 @@ class SegmentedPolynomial(nn.Module):
     def __init__(
         self,
         polynomial: cue.SegmentedPolynomial,
-        method: str = "",
+        method: Optional[str] = None,
         math_dtype: str | torch.dtype = None,
         output_dtype_map: List[int] = None,
         name: str = "segmented_polynomial",
         options: Optional[Dict[str, Any]] = None,
+        preferred_method: Optional[str] = None,
     ):
         super().__init__()
 
         self._polynomial_orig = polynomial
+        self._method_orig = method
+        self._preferred_method_orig = preferred_method
         self._math_dtype_orig = math_dtype
         self._output_dtype_map_orig = output_dtype_map
         self.num_inputs = polynomial.num_inputs
@@ -158,7 +197,12 @@ class SegmentedPolynomial(nn.Module):
         self.repr = polynomial.__repr__()
         self.options = options if options is not None else {}
 
-        if method == "":
+        if method not in (None, *METHODS):
+            raise ValueError(f"Invalid method: {method}")
+        if preferred_method not in (None, *METHODS):
+            raise ValueError(f"Invalid preferred_method: {preferred_method}")
+
+        if method is None and preferred_method is None:
             warnings.warn(
                 "Hello! It looks like you're using code that was written for an older version of this library.\n"
                 "Starting in v0.6.0, the `method` argument is suggested when using `SegmentedPolynomial()`.\n"
@@ -170,7 +214,9 @@ class SegmentedPolynomial(nn.Module):
                 "• 'fused_tp' - A more general CUDA implementation, supporting many 3 and 4 operands contractions.\n"
                 "• 'indexed_linear' - A CUDA implementation for linear layers with indexed weights.\n"
             )
-            method = "uniform_1d"
+            preferred_method = DEFAULT_PREFERRED_METHOD
+        if method is None:
+            method = default_method(preferred_method)
 
         if not isinstance(polynomial, cue.SegmentedPolynomial):
             raise ValueError(
@@ -178,72 +224,43 @@ class SegmentedPolynomial(nn.Module):
                 "Did you forget to call `.polynomial` on the descriptor?",
             )
 
-        if method != "naive" and not HAS_CUE_OPS:
-            method = "naive"
-            warnings.warn(
-                "cuequivariance_ops_torch is not available. Falling back to naive implementation."
-            )
+        if method != "naive":
+            require_backend(method)
 
         if method == "uniform_1d":
-            try:
-                self.m = SegmentedPolynomialFromUniform1dJit(
-                    polynomial, math_dtype, output_dtype_map, name, self.options
-                )
-            except ImportError:
-                method = "naive"
-                warnings.warn(
-                    "uniform_1d backend is not available. "
-                    "Falling back to naive implementation."
-                )
-                self.m = SegmentedPolynomialNaive(
-                    polynomial, math_dtype, output_dtype_map, name
-                )
+            self.m = SegmentedPolynomialFromUniform1dJit(
+                polynomial, math_dtype, output_dtype_map, name, self.options
+            )
         elif method == "naive":
             self.m = SegmentedPolynomialNaive(
                 polynomial, math_dtype, output_dtype_map, name
             )
         elif method == "fused_tp":
-            try:
-                self.m = SegmentedPolynomialFusedTP(
-                    polynomial, math_dtype, output_dtype_map, name
-                )
-            except ImportError:
-                method = "naive"
-                warnings.warn(
-                    "fused_tp backend is not available. "
-                    "Falling back to naive implementation."
-                )
-                self.m = SegmentedPolynomialNaive(
-                    polynomial, math_dtype, output_dtype_map, name
-                )
+            if math_dtype is None:
+                math_dtype = self.options.get("fused_tp_default_math_dtype")
+            self._cpu_fallback_math_dtype = math_dtype
+            self.m = SegmentedPolynomialFusedTP(
+                polynomial, math_dtype, output_dtype_map, name
+            )
         elif method == "indexed_linear":
-            try:
-                self.m = SegmentedPolynomialIndexedLinear(
-                    polynomial, math_dtype, output_dtype_map, name
-                )
-            except ImportError:
-                method = "naive"
-                warnings.warn(
-                    "indexed_linear backend is not available. "
-                    "Falling back to naive implementation."
-                )
-                self.m = SegmentedPolynomialNaive(
-                    polynomial, math_dtype, output_dtype_map, name
-                )
-        else:
-            raise ValueError(f"Invalid method: {method}")
+            self.m = SegmentedPolynomialIndexedLinear(
+                polynomial, math_dtype, output_dtype_map, name
+            )
         self.method = method
 
     def __reduce__(self):
+        # a layer that was using "naive" stays "naive" when it is loaded
+        method = "naive" if self.method == "naive" else self._method_orig
         return (
             SegmentedPolynomial,
             (
                 self._polynomial_orig,
-                self.method,
+                method,
                 self._math_dtype_orig,
                 self._output_dtype_map_orig,
                 "segmented_polynomial",
                 self.options,
+                self._preferred_method_orig,
             ),
         )
 
@@ -361,7 +378,7 @@ class SegmentedPolynomial(nn.Module):
                             "_cpu_fallback",
                             SegmentedPolynomialNaive(
                                 self._polynomial_orig,
-                                self._math_dtype_orig,
+                                self._cpu_fallback_math_dtype,
                                 self._output_dtype_map_orig,
                             ),
                         )

@@ -1,5 +1,19 @@
 ## Latest Changes
 
+### Breaking Changes
+
+- [Torch] A CUDA method that is passed explicitly (`method="uniform_1d"`, `"fused_tp"` or `"indexed_linear"`) now raises `ImportError` when `cuequivariance_ops_torch` cannot be imported. It used to fall back to `"naive"` with a warning. When `method` is not passed, the layers still fall back to `"naive"` with a warning in that case.
+- [Torch] If `cuequivariance_ops_torch` imports but the selected CUDA implementation then fails to load, the error is raised, also when `method` is not passed. It used to be replaced by `"naive"` with a warning.
+- [Torch] Removed the `use_fallback` argument from `cuet.ChannelWiseTensorProduct`, `cuet.FullyConnectedTensorProduct`, `cuet.Linear`, `cuet.SymmetricContraction`, `cuet.SphericalHarmonics`, `cuet.Rotation`, `cuet.Inversion`, `cuet.TransposeIrrepsLayout`, `cuet.TransposeSegments` and `cuet.layers.FullyConnectedTensorProductConv`. Use `method` instead: `use_fallback=True` becomes `method="naive"`, and `use_fallback=False` becomes the CUDA method of the layer (`"uniform_1d"`, `"fused_tp"`, or `"segmented_transpose"` for the transpose layers).
+- [Torch] `method="naive"` on a layer now also selects the PyTorch implementation of its layout transpositions, as `use_fallback=True` did.
+- [Torch] A layer saved with `torch.save` keeps the method it was using. If that was a CUDA method the library chose, because `method` was not passed, and `cuequivariance_ops_torch` cannot be imported where the layer is loaded, it falls back to `"naive"` with a warning. A CUDA method that was passed explicitly to a layer or to `cuet.SegmentedPolynomial` raises `ImportError` during `torch.load` there. Layers saved by earlier versions stored the method they were using, and are loaded as if it had been passed explicitly.
+- [Torch] Removed the undocumented `method` attribute of `cuet.ChannelWiseTensorProduct`, `cuet.FullyConnectedTensorProduct`, `cuet.Linear`, `cuet.SymmetricContraction`, `cuet.SphericalHarmonics`, `cuet.Rotation` and `cuet.Inversion`. The method in use is `layer.f.method`.
+
+### Added
+
+- [Torch] `method` argument on `cuet.TransposeIrrepsLayout`, `cuet.TransposeSegments` and `cuet.layers.FullyConnectedTensorProductConv`.
+- [Torch] `preferred_method` argument on `cuet.SegmentedPolynomial`. With `method=None`, now the default in place of `""`, it chooses `preferred_method` if `cuequivariance_ops_torch` can be imported and `"naive"` otherwise. The layers pass their new `PREFERRED_METHOD` class attribute. The warning that asks for `method` is printed when neither argument is given.
+
 ## 0.14.0 (2026-11-24)
 
 ### Added

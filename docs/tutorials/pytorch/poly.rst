@@ -67,13 +67,16 @@ For "Uniform 1D" polynomials (all segments are same-sized 1D vectors), use ``met
         operations=[(cue.Operation([0, 1, 2]), stp)]
     )
 
-    # Initialize model with uniform_1d method
-    model = cuet.SegmentedPolynomial(sp, method="uniform_1d")
+    # Initialize model with uniform_1d method on a GPU
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = cuet.SegmentedPolynomial(
+        sp, method="uniform_1d" if device == "cuda" else "naive"
+    ).to(device)
 
     # Execute with batched inputs
     batch_size = 10
-    x = torch.randn(batch_size, 32)
-    y = torch.randn(batch_size, 32)
+    x = torch.randn(batch_size, 32, device=device)
+    y = torch.randn(batch_size, 32, device=device)
     
     [z] = model([x, y])
     print(f"Output shape: {z.shape}")
@@ -88,11 +91,11 @@ PyTorch uses dictionaries to map operand indices to index tensors.
 
     # Example: Select from 3 weight sets for 10 input examples
     num_weights, num_examples, dim = 3, 10, 32
-    weights = torch.randn(num_weights, dim)
-    inputs = torch.randn(num_examples, dim)
+    weights = torch.randn(num_weights, dim, device=device)
+    inputs = torch.randn(num_examples, dim, device=device)
     
     # Index tensor: Assign weight set 0 to first 3 examples, etc.
-    w_idx = torch.tensor([0, 0, 0, 1, 1, 1, 1, 2, 2, 2])
+    w_idx = torch.tensor([0, 0, 0, 1, 1, 1, 1, 2, 2, 2], device=device)
     
     # Execute
     # input_indices maps Input 0 (weights) to w_idx
@@ -105,8 +108,8 @@ PyTorch uses dictionaries to map operand indices to index tensors.
     
     # Output Indexing: Accumulate results into specific bins
     # We want 5 output bins. We map the 10 results to bins [0, 0, 1, 1, ...]
-    out_idx = torch.tensor([0, 0, 1, 1, 2, 2, 3, 3, 4, 4])
-    output_shape = torch.empty(5, dim)
+    out_idx = torch.tensor([0, 0, 1, 1, 2, 2, 3, 3, 4, 4], device=device)
+    output_shape = torch.empty(5, dim, device=device)
     
     [z_accum] = model(
         [weights, inputs],
