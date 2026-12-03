@@ -13,6 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import io
+import sys
+import types
 
 import pytest
 import torch
@@ -253,3 +255,100 @@ def test_transpose_irreps_layout_rejects_a_misspelled_method(target):
         cuet.TransposeIrrepsLayout(
             irreps, source=cue.mul_ir, target=target, method="segmented_tranpose"
         )
+
+
+@pytest.fixture
+def backend_and_gpu_reported(monkeypatch):
+    monkeypatch.setattr(segmented_polynomial, "HAS_CUE_OPS", True)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+
+
+def test_unstated_transpose_follows_the_input_device(backend_and_gpu_reported):
+    segments = [(2, 3), (4, 5)]
+    x = torch.randn(3, 26)
+    torch.testing.assert_close(
+        cuet.TransposeSegments(segments)(x),
+        cuet.TransposeSegments(segments, method="naive")(x),
+    )
+
+
+def test_fx_traced_unstated_transpose_follows_the_input_device(
+    backend_and_gpu_reported,
+):
+    segments = [(2, 3), (4, 5)]
+    x = torch.randn(3, 26)
+    traced = torch.fx.symbolic_trace(cuet.TransposeSegments(segments))
+    torch.testing.assert_close(
+        traced(x), cuet.TransposeSegments(segments, method="naive")(x)
+    )
+
+
+def test_unstated_transpose_on_each_device():
+    segments = [(2, 3), (2, 2)]
+    x = torch.tensor([[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 10, 11, 12, 13]])
+    xt = torch.tensor([[1.0, 4.0, 2.0, 5.0, 3.0, 6.0, 10, 12, 11, 13]])
+    devices = ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"]
+
+    m = cuet.TransposeSegments(segments, devices[-1])
+    for f in (m, torch.fx.symbolic_trace(m)):
+        for device in devices:
+            torch.testing.assert_close(f(x.to(device)), xt.to(device))
+
+
+def test_unstated_transpose_built_with_the_backend_runs_without_it(monkeypatch):
+    segments = [(2, 3), (4, 5)]
+    x = torch.randn(3, 26)
+    expected = cuet.TransposeSegments(segments, method="naive")(x)
+    monkeypatch.setattr(segmented_polynomial, "HAS_CUE_OPS", True)
+    m = cuet.TransposeSegments(segments)
+    monkeypatch.setattr(segmented_polynomial, "HAS_CUE_OPS", False)
+    monkeypatch.setitem(sys.modules, "cuequivariance_ops_torch", None)
+    for device in ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"]:
+        torch.testing.assert_close(m.to(device)(x.to(device)).cpu(), expected)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a CUDA input")
+def test_transpose_saved_without_the_backend_stays_on_pytorch_when_loaded(monkeypatch):
+    segments = [(2, 3), (4, 5)]
+    x = torch.randn(3, 26, device="cuda")
+    expected = cuet.TransposeSegments(segments, method="naive").cuda()(x)
+    monkeypatch.setattr(segmented_polynomial, "HAS_CUE_OPS", False)
+    file = io.BytesIO()
+    torch.save(cuet.TransposeSegments(segments), file)
+    monkeypatch.setattr(segmented_polynomial, "HAS_CUE_OPS", True)
+    # the kernel cannot be imported here, so reaching for it would raise
+    monkeypatch.setitem(sys.modules, "cuequivariance_ops_torch", None)
+    loaded = torch.load(io.BytesIO(file.getvalue()), weights_only=False).cuda()
+    torch.testing.assert_close(loaded(x), expected)
+
+
+def test_unstated_transpose_keeps_the_segments_it_was_built_with(
+    backend_and_gpu_reported,
+):
+    segments = [(2, 3)]
+    m = cuet.TransposeSegments(segments)
+    segments[0] = (3, 2)
+    x = torch.randn(4, 6)
+    torch.testing.assert_close(
+        m(x), cuet.TransposeSegments([(2, 3)], method="naive")(x)
+    )
+
+
+def test_transpose_with_a_backend_that_lacks_the_kernel(
+    backend_and_gpu_reported, monkeypatch
+):
+    backend = types.ModuleType("cuequivariance_ops_torch")
+    monkeypatch.setitem(sys.modules, "cuequivariance_ops_torch", backend)
+    # "from package import name" also finds a loaded submodule called name
+    monkeypatch.delitem(
+        sys.modules, "cuequivariance_ops_torch.segmented_transpose", raising=False
+    )
+    segments = [(2, 3), (4, 5)]
+    x = torch.randn(3, 26)
+
+    torch.testing.assert_close(
+        cuet.TransposeSegments(segments)(x),
+        cuet.TransposeSegments(segments, method="naive")(x),
+    )
+    with pytest.raises(ImportError, match="segmented_transpose"):
+        cuet.TransposeSegments(segments, method="segmented_transpose")(x)
