@@ -17,7 +17,10 @@ import copy
 
 import pytest
 import torch
-from cuequivariance_torch._tests.utils import module_with_mode
+from cuequivariance_torch._tests.utils import (
+    module_with_mode,
+    skip_if_method_unavailable,
+)
 
 import cuequivariance as cue
 import cuequivariance_torch as cuet
@@ -41,8 +44,7 @@ def test_linear_fwd(
     layout: cue.IrrepsLayout,
     shared_weights: bool,
 ):
-    if not torch.cuda.is_available():
-        pytest.skip("CUDA is not available")
+    skip_if_method_unavailable("fused_tp")
 
     torch.manual_seed(0)
     linear = cuet.Linear(
@@ -52,7 +54,7 @@ def test_linear_fwd(
         shared_weights=shared_weights,
         device=device,
         dtype=torch.float64,
-        use_fallback=False,
+        method="fused_tp",
     )
 
     torch.manual_seed(0)
@@ -63,7 +65,7 @@ def test_linear_fwd(
         shared_weights=shared_weights,
         device=device,
         dtype=torch.float64,
-        use_fallback=True,
+        method="naive",
     )
     x = torch.randn(10, irreps_in.dim, dtype=torch.float64).cuda()
 
@@ -90,8 +92,7 @@ def test_linear_bwd_bwd(
     layout: cue.IrrepsLayout,
     shared_weights: bool,
 ):
-    if not torch.cuda.is_available():
-        pytest.skip("CUDA is not available")
+    skip_if_method_unavailable("fused_tp")
 
     # Skip redundant layout combinations
     if layout == cue.ir_mul:
@@ -113,7 +114,7 @@ def test_linear_bwd_bwd(
         shared_weights=shared_weights,
         device=device,
         dtype=torch.float64,
-        use_fallback=False,
+        method="fused_tp",
     )
 
     torch.manual_seed(0)
@@ -124,7 +125,7 @@ def test_linear_bwd_bwd(
         shared_weights=shared_weights,
         device=device,
         dtype=torch.float64,
-        use_fallback=True,
+        method="naive",
     )
 
     x = torch.randn(10, irreps_in.dim, dtype=torch.float64, requires_grad=True).cuda()
@@ -199,7 +200,7 @@ def test_linear_copy(
     copy.deepcopy(linear)
 
 
-export_modes = ["compile", "script", "jit"]
+export_modes = ["compile"]
 
 
 @pytest.mark.parametrize("irreps_in", list_of_irreps)
@@ -207,38 +208,30 @@ export_modes = ["compile", "script", "jit"]
 @pytest.mark.parametrize("layout", [cue.mul_ir, cue.ir_mul])
 @pytest.mark.parametrize("shared_weights", [True, False])
 @pytest.mark.parametrize("mode", export_modes)
-@pytest.mark.parametrize("use_fallback", [True, False])
+@pytest.mark.parametrize("method", ["naive", "fused_tp"])
 def test_export(
     irreps_in: cue.Irreps,
     irreps_out: cue.Irreps,
     layout: cue.IrrepsLayout,
     shared_weights: bool,
     mode: str,
-    use_fallback: bool,
+    method: str,
     tmp_path: str,
 ):
     if not torch.cuda.is_available():
         pytest.skip("CUDA is not available")
 
-    # Skip JIT mode as it's slow
-    if mode == "jit":
-        pytest.skip("Skipping slow JIT compilation test")
-
-    # Skip redundant combinations - test only one layout with fallback=True
-    if use_fallback is True and layout == cue.ir_mul:
-        pytest.skip("Skipping redundant layout test with fallback=True")
+    # Skip redundant combinations - test only one layout with the naive method
+    if method == "naive" and layout == cue.ir_mul:
+        pytest.skip("Skipping redundant layout test with the naive method")
 
     # Skip compile mode entirely for speed - consistently takes time
     # if mode == "compile":
     #     pytest.skip("Skipping compile mode for speed")
 
-    # Skip script mode for speed
-    # if mode == "script":
-    #     pytest.skip("Skipping script mode for speed")
-
-    # Skip use_fallback=False for speed - only test fallback
-    if use_fallback is False:
-        pytest.skip("Skipping use_fallback=False for speed")
+    # Skip fused_tp for speed - only test naive
+    if method != "naive":
+        pytest.skip("Skipping fused_tp for speed")
 
     # Skip shared_weights=False for speed
     if shared_weights is False:
@@ -256,7 +249,7 @@ def test_export(
         shared_weights=shared_weights,
         device=device,
         dtype=torch.float32,
-        use_fallback=use_fallback,
+        method=method,
     )
 
     x = torch.randn(10, irreps_in.dim, dtype=torch.float32).cuda()
@@ -292,6 +285,7 @@ def test_linear_fwd_methods(
 
     if not torch.cuda.is_available():
         pytest.skip("CUDA is not available")
+    skip_if_method_unavailable(method)
 
     torch.manual_seed(0)
     linear_indexed = cuet.Linear(

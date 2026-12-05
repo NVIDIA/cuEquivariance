@@ -27,19 +27,6 @@ import cuequivariance as cue
 logger = logging.getLogger(__name__)
 
 
-def prod(numbers: List[int]):
-    """
-    This method is a workaround for script() not recognizing math.prod()
-    """
-    if torch.jit.is_scripting():
-        product = 1
-        for num in numbers:
-            product *= num
-        return product
-    else:
-        return math.prod(numbers)
-
-
 def to_notypeconv(t, *args, **kwargs):
     new_kwargs = kwargs.copy()
     new_kwargs.pop("dtype", None)
@@ -128,7 +115,9 @@ def _tensor_product_fx(
 
             seg_shape = descriptor.get_segment_shape(-1, path)
             outputs += [
-                out.reshape(out.shape[: out.ndim - len(seg_shape)] + (prod(seg_shape),))
+                out.reshape(
+                    out.shape[: out.ndim - len(seg_shape)] + (math.prod(seg_shape),)
+                )
             ]
 
         if len(outputs) == 0:
@@ -151,7 +140,7 @@ def _tensor_product_fx(
                         for out, path in zip(outputs, descriptor.paths)
                         if path.indices[-1] == i
                     ],
-                    shape=batch_shape + (prod(descriptor.operands[-1][i]),),
+                    shape=batch_shape + (math.prod(descriptor.operands[-1][i]),),
                     like=outputs[0],
                 )
                 for i in range(descriptor.operands[-1].num_segments)

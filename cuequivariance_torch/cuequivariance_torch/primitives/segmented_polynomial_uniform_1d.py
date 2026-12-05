@@ -102,19 +102,16 @@ class SegmentedPolynomialFromUniform1dJit(nn.Module):
                 "for method 'uniform_1d'."
             )
 
-        if not torch.jit.is_scripting():
-            try:
-                polynomial = polynomial.flatten_coefficient_modes()
-            except ValueError as e:
-                raise ValueError(
-                    "Failed to prepare polynomial for method 'uniform_1d': this method "
-                    "does not support coefficient modes and automatic flattening with "
-                    "'flatten_coefficient_modes()' failed.\n"
-                    f"Original error:\n{e}\n"
-                    f"Problematic polynomial:\n{polynomial}"
-                ) from e
-        else:
+        try:
             polynomial = polynomial.flatten_coefficient_modes()
+        except ValueError as e:
+            raise ValueError(
+                "Failed to prepare polynomial for method 'uniform_1d': this method "
+                "does not support coefficient modes and automatic flattening with "
+                "'flatten_coefficient_modes()' failed.\n"
+                f"Original error:\n{e}\n"
+                f"Problematic polynomial:\n{polynomial}"
+            ) from e
 
         polynomial = polynomial.squeeze_modes()
 
