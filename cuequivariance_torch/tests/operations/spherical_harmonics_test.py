@@ -74,7 +74,7 @@ def test_spherical_harmonics_full(dtype, ls: list[int], use_fallback: bool):
     assert yl.shape[1] == sum(2 * ell + 1 for ell in ls)
 
 
-export_modes = ["compile", "script", "jit"]
+export_modes = ["compile"]
 
 
 @pytest.mark.parametrize("dtype", data_types)
@@ -84,10 +84,6 @@ export_modes = ["compile", "script", "jit"]
 def test_export(dtype, ls: list[int], use_fallback: bool, mode: str, tmp_path: str):
     if use_fallback is False and not torch.cuda.is_available():
         pytest.skip("CUDA is not available")
-
-    # Skip JIT mode as it's slow
-    if mode == "jit":
-        pytest.skip("Skipping slow JIT compilation test")
 
     # Skip float16/bfloat16 with fallback=False to reduce test matrix
     if not use_fallback and dtype in [torch.float16, torch.bfloat16]:
@@ -100,10 +96,6 @@ def test_export(dtype, ls: list[int], use_fallback: bool, mode: str, tmp_path: s
     # Skip compile mode for speed - consistently takes time (0.6+ seconds)
     if mode == "compile":
         pytest.skip("Skipping compile mode for speed")
-
-    # Skip script mode for speed
-    if mode == "script":
-        pytest.skip("Skipping script mode for speed")
 
     # Skip use_fallback=False for speed - only test fallback
     if use_fallback is False:

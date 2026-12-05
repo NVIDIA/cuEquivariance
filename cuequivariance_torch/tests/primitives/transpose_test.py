@@ -67,7 +67,7 @@ def test_transpose_empty_tensor(use_fallback: bool, dtype: torch.dtype):
     torch.testing.assert_close(m(x), xt)
 
 
-export_modes = ["compile", "script", "jit"]
+export_modes = ["compile"]
 
 
 @pytest.mark.parametrize("mode", export_modes)

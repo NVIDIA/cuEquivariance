@@ -226,8 +226,6 @@ def run_segmented_polynomial_test(
     if not torch.cuda.is_available():
         pytest.skip("CUDA is not available")
     skip_if_method_unavailable(method)
-    if grad and mode == "jit":
-        pytest.skip("torch.jit.trace does not work with inline autograd")
     if grad and backward and dtype.itemsize <= 2:
         pytest.skip("double backward with fp16/bf16 lacks accuracy")
 
@@ -286,7 +284,7 @@ DATA_TYPES_IN_MATH = [
 
 METHODS = ["uniform_1d", "fused_tp"]
 
-EXPORT_MODES = ["eager", "compile", "script", "jit", "export"]
+EXPORT_MODES = ["eager", "compile", "export"]
 
 ALL_INDEXING = [
     {"input": (inp_amount, inp_kind), "output": (out_amount, out_kind)}

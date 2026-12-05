@@ -250,12 +250,11 @@ class SegmentedPolynomial(nn.Module):
     def __repr__(self):
         return self.repr + f"\n{super().__repr__()}"
 
-    # For torch.jit.trace, we cannot pass explicit optionals,
-    # so these must be passed as kwargs then.
-    # List[Optional[Tensor]] does not work for similar reasons, hence, Dict
-    # is the only option.
-    # Also, shapes cannot be passed as integers, so they are passed via a
-    # (potentially small-strided) tensor with the right shape.
+    # Optional per-operand tensors are keyed by operand position.
+    # Each output_shapes tensor specifies a size through shape[0]; its
+    # values are ignored. This API originally accommodated torch.jit.trace.
+    # For torch.export, marking these tensor dimensions as dynamic allows
+    # the corresponding output sizes to vary between calls.
     def forward(
         self,
         inputs: List[torch.Tensor],
@@ -303,70 +302,60 @@ class SegmentedPolynomial(nn.Module):
             output_indices = dict(empty_dict)
 
         inputs = list(inputs)
-        if not torch.jit.is_scripting():
-            is_fx_tracing = False
-            fx = getattr(torch, "fx", None)
-            if fx is not None:
-                symbolic_trace = getattr(fx, "_symbolic_trace", None)
-                if symbolic_trace is not None:
-                    is_fx_tracing = getattr(
-                        symbolic_trace, "is_fx_symbolic_tracing", bool
-                    )()
+        is_fx_tracing = False
+        fx = getattr(torch, "fx", None)
+        if fx is not None:
+            symbolic_trace = getattr(fx, "_symbolic_trace", None)
+            if symbolic_trace is not None:
+                is_fx_tracing = getattr(
+                    symbolic_trace, "is_fx_symbolic_tracing", bool
+                )()
 
-            if (
-                not torch.jit.is_tracing()
-                and not torch.compiler.is_compiling()
-                and not is_fx_tracing
-            ):
+        if not torch.compiler.is_compiling() and not is_fx_tracing:
+            torch._assert(
+                len(inputs) == self.num_inputs,
+                "the number of inputs must match the number of inputs of the polynomial",
+            )
+
+            for k, v in input_indices.items():
+                torch._assert(0 <= k < self.num_inputs, "input index must be in range")
+                torch._assert(v.ndim == 1, "input index must be one-dimensional")
                 torch._assert(
-                    len(inputs) == self.num_inputs,
-                    "the number of inputs must match the number of inputs of the polynomial",
+                    v.dtype in [torch.int32, torch.int64],
+                    "input index must be integral",
                 )
+            for k, v in output_indices.items():
+                torch._assert(
+                    0 <= k < self.num_outputs, "output index must be in range"
+                )
+                torch._assert(v.ndim == 1, "input index must be one-dimensional")
+                torch._assert(
+                    v.dtype in [torch.int32, torch.int64],
+                    "input index must be integral",
+                )
+            for k, v in output_shapes.items():
+                torch._assert(
+                    0 <= k < self.num_outputs, "output index must be in range"
+                )
+                torch._assert(v.ndim == 2, "output shape must be two-dimensional")
 
-                for k, v in input_indices.items():
-                    torch._assert(
-                        0 <= k < self.num_inputs, "input index must be in range"
+            # If the input is on the CPU and we're using fused_tp, we need to fall back to naive
+            if inputs[0].device == torch.device("cpu") and self.method == "fused_tp":
+                warnings.warn(
+                    "Fused TP is not supported on CPU. Falling back to naive implementation."
+                )
+                if not hasattr(self, "_cpu_fallback"):
+                    object.__setattr__(
+                        self,
+                        "_cpu_fallback",
+                        SegmentedPolynomialNaive(
+                            self._polynomial_orig,
+                            self._math_dtype_orig,
+                            self._output_dtype_map_orig,
+                        ),
                     )
-                    torch._assert(v.ndim == 1, "input index must be one-dimensional")
-                    torch._assert(
-                        v.dtype in [torch.int32, torch.int64],
-                        "input index must be integral",
-                    )
-                for k, v in output_indices.items():
-                    torch._assert(
-                        0 <= k < self.num_outputs, "output index must be in range"
-                    )
-                    torch._assert(v.ndim == 1, "input index must be one-dimensional")
-                    torch._assert(
-                        v.dtype in [torch.int32, torch.int64],
-                        "input index must be integral",
-                    )
-                for k, v in output_shapes.items():
-                    torch._assert(
-                        0 <= k < self.num_outputs, "output index must be in range"
-                    )
-                    torch._assert(v.ndim == 2, "output shape must be two-dimensional")
-
-                # If the input is on the CPU and we're using fused_tp, we need to fall back to naive
-                if (
-                    inputs[0].device == torch.device("cpu")
-                    and self.method == "fused_tp"
-                ):
-                    warnings.warn(
-                        "Fused TP is not supported on CPU. Falling back to naive implementation."
-                    )
-                    if not hasattr(self, "_cpu_fallback"):
-                        object.__setattr__(
-                            self,
-                            "_cpu_fallback",
-                            SegmentedPolynomialNaive(
-                                self._polynomial_orig,
-                                self._math_dtype_orig,
-                                self._output_dtype_map_orig,
-                            ),
-                        )
-                    return self._cpu_fallback(
-                        inputs, input_indices, output_shapes, output_indices
-                    )
+                return self._cpu_fallback(
+                    inputs, input_indices, output_shapes, output_indices
+                )
 
         return self.m(inputs, input_indices, output_shapes, output_indices)

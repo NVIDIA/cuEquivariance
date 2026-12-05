@@ -1,5 +1,9 @@
 ## Latest Changes
 
+### Breaking Changes
+
+- [Torch] `torch.jit.script` and `torch.jit.trace`, which PyTorch has deprecated, are no longer supported or tested for `cuet.SegmentedPolynomial`, `cuet.TransposeIrrepsLayout`, `cuet.TransposeSegments` and the layers built on them: `cuet.ChannelWiseTensorProduct`, `cuet.FullyConnectedTensorProduct`, `cuet.Linear`, `cuet.SymmetricContraction`, `cuet.SphericalHarmonics`, `cuet.Rotation`, `cuet.Inversion` and `cuet.layers.FullyConnectedTensorProductConv`. Use `torch.compile`.
+
 ## 0.14.0 (2026-11-24)
 
 ### Added

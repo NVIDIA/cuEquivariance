@@ -123,7 +123,7 @@ def test_mace_compatibility():
     torch.testing.assert_close(output, expected_output, atol=1e-5, rtol=1e-5)
 
 
-export_modes = ["compile", "script", "jit"]
+export_modes = ["compile"]
 
 
 @pytest.mark.parametrize(
@@ -142,10 +142,6 @@ def test_export(
 ):
     if not torch.cuda.is_available():
         pytest.skip("CUDA is not available")
-
-    # Skip JIT mode as it's slow
-    if mode == "jit":
-        pytest.skip("Skipping slow JIT compilation test")
 
     # Skip redundant batch size combinations
     if batch == 1:

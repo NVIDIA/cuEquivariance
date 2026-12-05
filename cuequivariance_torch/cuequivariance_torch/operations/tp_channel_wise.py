@@ -175,7 +175,6 @@ class ChannelWiseTensorProduct(torch.nn.Module):
             math_dtype=math_dtype,
         ).to(device)
 
-    @torch.jit.ignore
     def extra_repr(self) -> str:
         return (
             f"shared_weights={self.shared_weights}"

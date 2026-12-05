@@ -75,7 +75,7 @@ def test_inversion(use_fallback: bool):
     )
 
 
-export_modes = ["compile", "script", "jit"]
+export_modes = ["compile"]
 
 
 @pytest.mark.parametrize("mode", export_modes)

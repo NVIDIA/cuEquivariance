@@ -91,7 +91,7 @@ def test_channel_wise_fwd(
     torch.testing.assert_close(out1, out2, atol=1e-5, rtol=1e-5)
 
 
-export_modes = ["compile", "script", "jit"]
+export_modes = ["compile"]
 
 
 @pytest.mark.parametrize("irreps1, irreps2, irreps3", irreps[:1])
@@ -115,10 +115,6 @@ def test_export(
     if use_fallback is False and not torch.cuda.is_available():
         pytest.skip("CUDA is not available")
 
-    # Skip JIT mode as it's slow
-    if mode == "jit":
-        pytest.skip("Skipping slow JIT compilation test")
-
     # Skip redundant batch size combinations
     if batch == 1:
         pytest.skip("Skipping batch=1 test for speed")
@@ -130,10 +126,6 @@ def test_export(
     # Skip compile mode entirely for speed - it's consistently slow (2+ seconds)
     # if mode == "compile":
     #     pytest.skip("Skipping compile mode for speed - takes 2+ seconds")
-
-    # Skip script mode for speed - also slow
-    # if mode == "script":
-    #     pytest.skip("Skipping script mode for speed")
 
     # Skip internal_weights=True combinations for speed
     if internal_weights is True:
