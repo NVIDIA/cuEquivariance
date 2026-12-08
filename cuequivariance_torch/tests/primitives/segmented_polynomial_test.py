@@ -16,7 +16,11 @@ from typing import Dict, List, Optional
 
 import pytest
 import torch
-from cuequivariance_torch._tests.utils import module_with_mode, tol_dict
+from cuequivariance_torch._tests.utils import (
+    module_with_mode,
+    skip_if_method_unavailable,
+    tol_dict,
+)
 
 import cuequivariance as cue
 import cuequivariance_torch as cuet
@@ -221,8 +225,7 @@ def run_segmented_polynomial_test(
 ):
     if not torch.cuda.is_available():
         pytest.skip("CUDA is not available")
-    if grad and mode == "jit":
-        pytest.skip("torch.jit.trace does not work with inline autograd")
+    skip_if_method_unavailable(method)
     if grad and backward and dtype.itemsize <= 2:
         pytest.skip("double backward with fp16/bf16 lacks accuracy")
 
@@ -281,7 +284,7 @@ DATA_TYPES_IN_MATH = [
 
 METHODS = ["uniform_1d", "fused_tp"]
 
-EXPORT_MODES = ["eager", "compile", "script", "jit", "export"]
+EXPORT_MODES = ["eager", "compile", "export"]
 
 ALL_INDEXING = [
     {"input": (inp_amount, inp_kind), "output": (out_amount, out_kind)}
@@ -398,6 +401,8 @@ def test_segmented_polynomial_dytpes(
     # Unsupported combinations
     if method == "fused_tp" and name == "symmetric_contraction":
         pytest.skip("Skipping fused TP for symmetric contraction: unsupported")
+    if method == "fused_tp" and device == torch.device("cpu"):
+        pytest.skip("Skipping fused TP on the CPU: unsupported")
     if (
         method == "fused_tp"
         and math_dtype in [torch.float32, None]

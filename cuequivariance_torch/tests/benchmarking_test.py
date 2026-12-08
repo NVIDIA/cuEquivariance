@@ -24,6 +24,8 @@ from cuequivariance_torch.benchmarking import measure_clock_ticks
 )
 @pytest.mark.parametrize("size", [4, 64, 1024])
 def test_benchmarking(size):
+    pytest.importorskip("cuequivariance_ops_torch")
+
     x = torch.ones((size, 32), dtype=torch.float32, device="cuda")
     y = torch.ones((size, 32), dtype=torch.float32, device="cuda")
 

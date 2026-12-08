@@ -36,3 +36,32 @@ jobs:
       run: |
         # XLA_PYTHON_CLIENT_PREALLOCATE=false pytest --doctest-modules -x -m "not slow" cuequivariance_jax
         echo "skipping tests"
+
+  torch-gpu:
+    runs-on: linux-amd64-gpu-l4-latest-1
+
+    steps:
+    - name: Collect System and Hardware Information
+      run: |
+        uname -a
+        cat /etc/os-release
+        lscpu | head -20
+        free -h
+        df -h
+        nvidia-smi
+
+    - uses: actions/checkout@v5
+
+    - uses: ./.github/actions/setup-python-uv
+      with:
+        python-version: '3.12'
+
+    - uses: ./.github/actions/setup-cuequivariance-torch
+      with:
+        use-gpu: 'true'
+        nightly-wheels-user: ${{ secrets.NIGHTLY_WHEELS_USER }}
+        nightly-wheels-token: ${{ secrets.NIGHTLY_WHEELS_READ_TOKEN }}
+
+    - name: Test with pytest
+      run: |
+        pytest --doctest-modules -x -m "not slow" cuequivariance_torch

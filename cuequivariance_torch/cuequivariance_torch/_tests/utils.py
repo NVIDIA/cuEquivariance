@@ -113,6 +113,20 @@ def verify_trt(module, onnx_module, inputs, dtype):
     torch.cuda.empty_cache()
 
 
+def skip_if_method_unavailable(method: str | None) -> None:
+    """Skip tests that explicitly exercise a CUDA implementation."""
+    if method not in (
+        "segmented_transpose",
+        "uniform_1d",
+        "fused_tp",
+        "indexed_linear",
+    ):
+        return
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA is not available")
+    pytest.importorskip("cuequivariance_ops_torch")
+
+
 def find_dtype(inputs, fallback_dtype):
     if isinstance(inputs, torch.Tensor):
         return inputs.dtype
@@ -131,7 +145,7 @@ def module_with_mode(
     inputs: list[torch.Tensor] | list[list[torch.Tensor]],
     math_dtype: torch.dtype,
     tmp_path: str,
-    grad_modes: list[str] = ["eager", "compile", "jit", "export"],
+    grad_modes: list[str] = ["eager", "compile", "export"],
 ) -> torch.nn.Module:
     dtype = find_dtype(inputs, math_dtype)
     if mode in ["trt", "torch_trt", "onnx", "onnx_dynamo"]:
@@ -147,19 +161,6 @@ def module_with_mode(
             module = torch.compile(module, fullgraph=True)
         elif mode == "fx":
             module = torch.fx.symbolic_trace(module)
-        elif mode == "script":
-            module = torch.jit.script(module)
-            fname = os.path.join(tmp_path, "test.ts")
-            torch.jit.save(module, fname)
-            module = torch.jit.load(fname)
-        elif mode == "jit":
-            if isinstance(inputs, dict):
-                module = torch.jit.trace(module, example_kwarg_inputs=inputs)
-            else:
-                module = torch.jit.trace(module, inputs)
-            fname = os.path.join(tmp_path, "test.ts")
-            torch.jit.save(module, fname)
-            module = torch.jit.load(fname)
         elif mode == "export":
             if isinstance(inputs, dict):
                 exp_program = torch.export.export(module, tuple(), inputs)
