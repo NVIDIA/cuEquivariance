@@ -9,7 +9,6 @@
 - [Torch] `method="naive"` on a layer now also selects the PyTorch implementation of its layout transpositions, as `use_fallback=True` did.
 - [Torch] `torch.jit.script` and `torch.jit.trace`, which PyTorch has deprecated, are no longer supported or tested for `cuet.SegmentedPolynomial`, `cuet.TransposeIrrepsLayout`, `cuet.TransposeSegments` and the layers built on them: `cuet.ChannelWiseTensorProduct`, `cuet.FullyConnectedTensorProduct`, `cuet.Linear`, `cuet.SymmetricContraction`, `cuet.SphericalHarmonics`, `cuet.Rotation`, `cuet.Inversion` and `cuet.layers.FullyConnectedTensorProductConv`. Use `torch.compile`.
 - [Torch] A layer saved with `torch.save` keeps the method its segmented polynomial was using. If that was a CUDA method the library chose, because `method` was not passed, and `cuequivariance_ops_torch` cannot be imported where the layer is loaded, it falls back to `"naive"` with a warning. A CUDA method that was passed explicitly to a layer or to `cuet.SegmentedPolynomial` raises `ImportError` during `torch.load` there. Layers saved by earlier versions stored the method they were using, and are loaded as if it had been passed explicitly. This does not cover `cuet.TransposeIrrepsLayout`, `cuet.TransposeSegments` or the layout transpositions inside a layer. They store no method and choose at each call, as described under Fixed.
-- [Torch] Removed the undocumented `method` attribute of `cuet.ChannelWiseTensorProduct`, `cuet.FullyConnectedTensorProduct`, `cuet.Linear`, `cuet.SymmetricContraction`, `cuet.SphericalHarmonics`, `cuet.Rotation` and `cuet.Inversion`. The method in use is `layer.f.method`.
 
 ### Fixed
 
@@ -20,6 +19,7 @@
 
 - [Torch] `method` argument on `cuet.TransposeIrrepsLayout`, `cuet.TransposeSegments` and `cuet.layers.FullyConnectedTensorProductConv`.
 - [Torch] `preferred_method` argument on `cuet.SegmentedPolynomial`. With `method=None`, now the default in place of `""`, it chooses `preferred_method` if `cuequivariance_ops_torch` can be imported and `"naive"` otherwise. The layers pass their new `PREFERRED_METHOD` class attribute. The warning that asks for `method` is printed when neither argument is given.
+- [Torch] `method` property on `cuet.ChannelWiseTensorProduct`, `cuet.FullyConnectedTensorProduct`, `cuet.Linear`, `cuet.SymmetricContraction`, `cuet.SphericalHarmonics`, `cuet.Rotation` and `cuet.Inversion`: the method in use, `layer.f.method`. It is read-only. It replaces an undocumented attribute of the same name.
 
 ## 0.14.0 (2026-11-24)
 

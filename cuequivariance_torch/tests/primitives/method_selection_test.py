@@ -234,6 +234,51 @@ def test_loaded_layer_without_the_backend_falls_back_or_raises(
         load(stated)
 
 
+_SO3 = cue.Irreps("SO3", "2x0 + 2x1")
+_O3 = cue.Irreps("O3", "2x0e + 2x1o")
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda **kw: cuet.ChannelWiseTensorProduct(_SO3, _SO3, layout=cue.ir_mul, **kw),
+        _fully_connected,
+        lambda **kw: cuet.Linear(_SO3, _SO3, layout=cue.ir_mul, **kw),
+        lambda **kw: cuet.SymmetricContraction(
+            _SO3, _SO3, 2, 3, layout=cue.ir_mul, **kw
+        ),
+        _spherical_harmonics,
+        lambda **kw: cuet.Rotation(_SO3, layout=cue.ir_mul, **kw),
+        lambda **kw: cuet.Inversion(_O3, layout=cue.ir_mul, **kw),
+    ],
+    ids=[
+        "ChannelWiseTensorProduct",
+        "FullyConnectedTensorProduct",
+        "Linear",
+        "SymmetricContraction",
+        "SphericalHarmonics",
+        "Rotation",
+        "Inversion",
+    ],
+)
+def test_layer_method_is_the_method_in_use(build):
+    layer = build(method="naive")
+    assert layer.method == layer.f.method == "naive"
+    with pytest.raises(AttributeError):
+        layer.method = "uniform_1d"
+
+
+def test_layer_method_ignores_the_value_an_earlier_version_saved():
+    # earlier versions kept the method in an attribute of the layer, and torch.save stored it
+    layer = _spherical_harmonics(method="naive")
+    layer.__dict__["method"] = "uniform_1d"
+    file = io.BytesIO()
+    torch.save(layer, file)
+    loaded = torch.load(io.BytesIO(file.getvalue()), weights_only=False)
+    assert loaded.__dict__["method"] == "uniform_1d"
+    assert loaded.method == "naive"
+
+
 def test_transpose_method(no_backend):
     segments = [(2, 3), (4, 5)]
     with pytest.raises(ImportError, match="requires cuequivariance_ops_torch"):

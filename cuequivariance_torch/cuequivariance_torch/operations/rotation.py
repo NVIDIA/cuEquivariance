@@ -112,6 +112,11 @@ class Rotation(torch.nn.Module):
             preferred_method=self.PREFERRED_METHOD,
         ).to(device)
 
+    @property
+    def method(self) -> str:
+        """The method that the layer uses, ``self.f.method``."""
+        return self.f.method
+
     def forward(
         self,
         gamma: torch.Tensor,
@@ -277,6 +282,11 @@ class Inversion(torch.nn.Module):
             math_dtype=math_dtype,
             preferred_method=self.PREFERRED_METHOD,
         ).to(device)
+
+    @property
+    def method(self) -> str:
+        """The method that the layer uses, ``self.f.method``."""
+        return self.f.method
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Apply the inversion layer."""

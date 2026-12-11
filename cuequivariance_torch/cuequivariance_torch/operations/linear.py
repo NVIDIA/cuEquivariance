@@ -128,6 +128,11 @@ class Linear(torch.nn.Module):
             math_dtype=math_dtype,
         ).to(device)
 
+    @property
+    def method(self) -> str:
+        """The method that the layer uses, ``self.f.method``."""
+        return self.f.method
+
     def extra_repr(self) -> str:
         return f"shared_weights={self.shared_weights}, internal_weights={self.internal_weights}, weight_numel={self.weight_numel}"
 
