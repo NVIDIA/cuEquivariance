@@ -196,6 +196,11 @@ class SymmetricContraction(torch.nn.Module):
             preferred_method=self.PREFERRED_METHOD,
         ).to(device)
 
+    @property
+    def method(self) -> str:
+        """The method that the layer uses, ``self.f.method``."""
+        return self.f.method
+
     def extra_repr(self) -> str:
         return (
             f"contraction_degree={self.contraction_degree}"
