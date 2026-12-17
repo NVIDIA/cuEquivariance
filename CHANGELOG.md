@@ -1,4 +1,4 @@
-## Latest Changes
+## 0.14.1 (2026-12-17)
 
 ### Breaking Changes
 
@@ -14,9 +14,11 @@
 
 - [Torch] The fallback of `fused_tp` to `"naive"` for inputs on the CPU also works under `torch.compile`. It used to fail there with `NotImplementedError`.
 - [Torch] `cuet.TransposeIrrepsLayout` and `cuet.TransposeSegments` with no `method` choose between the CUDA kernel and the PyTorch implementation at each call, from the device of the input and whether `cuequivariance_ops_torch` can be imported. They used to choose at construction from `torch.cuda.is_available()`, so a CPU input failed on a machine with a GPU. A graph traced with `torch.fx` makes the same choice when it runs, and so does a layer that was saved and loaded, so it runs where `cuequivariance_ops_torch` is missing. A layer built without `cuequivariance_ops_torch` keeps using the PyTorch implementation, also after it is saved and loaded. One built with `method="segmented_transpose"` loads without `cuequivariance_ops_torch` and raises `ImportError` when it is first called.
+- [Torch] `uniform_1d` on CPU inputs no longer fails with "No CUDA GPUs are available" on a machine without a GPU.
 
 ### Added
 
+- [Torch] **GB200:** first release with optimized Triangle Multiplicative Update kernels for this GPU. Inference (no-grad calls) for pair/hidden widths 128/128, 256/256, 384/256, 384/384 and 512/512, with and without projection bias, for sequence length N from 128 and batch size B up to 32. Training and sequence lengths below 128 use the 0.12 implementation.
 - [Torch] `method` argument on `cuet.TransposeIrrepsLayout`, `cuet.TransposeSegments` and `cuet.layers.FullyConnectedTensorProductConv`.
 - [Torch] `preferred_method` argument on `cuet.SegmentedPolynomial`. With `method=None`, now the default in place of `""`, it chooses `preferred_method` if `cuequivariance_ops_torch` can be imported and `"naive"` otherwise. The layers pass their new `PREFERRED_METHOD` class attribute. The warning that asks for `method` is printed when neither argument is given.
 - [Torch] `method` property on `cuet.ChannelWiseTensorProduct`, `cuet.FullyConnectedTensorProduct`, `cuet.Linear`, `cuet.SymmetricContraction`, `cuet.SphericalHarmonics`, `cuet.Rotation` and `cuet.Inversion`: the method in use, `layer.f.method`. It is read-only. It replaces an undocumented attribute of the same name.
