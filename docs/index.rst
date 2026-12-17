@@ -85,8 +85,8 @@ Released 2026-11-24. Highlights:
   H200, GH200 and B200, and ``mask=None`` in ``cuex.triangle_attention``.
 
 The full list of changes, the exact supported shapes and the known issues are in
-the :doc:`changelog` and the `0.14.0 GitHub release notes
-<https://github.com/NVIDIA/cuEquivariance/releases/tag/v0.14.0>`_ (all releases:
+the :doc:`changelog` and the `0.14.1 GitHub release notes
+<https://github.com/NVIDIA/cuEquivariance/releases/tag/v0.14.1>`_ (all releases:
 `GitHub releases <https://github.com/NVIDIA/cuEquivariance/releases>`_).
 
 Installation
@@ -126,7 +126,7 @@ Supported operations and hardware
 ---------------------------------
 
 Every operation has a generic implementation that runs on any supported NVIDIA GPU.
-The table lists where an operation also has a specialized kernel in 0.14.0. Details
+The table lists where an operation also has a specialized kernel in 0.14.1. Details
 per shape and data type are in the :doc:`changelog`.
 
 .. list-table::
@@ -151,8 +151,8 @@ per shape and data type are in the :doc:`changelog`.
      - PyTorch ``nn.Module`` classes; JAX functions and Flax NNX layers.
    * - Triangle multiplicative update
      - PyTorch, JAX
-     - PyTorch inference on H100 SXM, H200, GH200 480GB, B200, B300 SXM, GB300 and
-       RTX PRO 6000 Blackwell (Server and Workstation Edition): pair/hidden widths
+     - PyTorch inference on H100 SXM, H200, GH200 480GB, B200, GB200, B300 SXM, GB300
+       and RTX PRO 6000 Blackwell (Server and Workstation Edition): pair/hidden widths
        128/128, 256/256, 384/256, 384/384 and 512/512, for ranges of batch size
        (up to 32) and sequence length (from 128). Vera Rubin: 128/128, 256/256,
        384/256 and 512/512. Training on H100 SXM, H200, GH200 and B200 at listed
@@ -280,7 +280,7 @@ Shapes outside the ranges, including B above 32, use the 0.12 implementation.
         - 128–362
         - 128–255
 
-.. dropdown:: B300 SXM, GB300
+.. dropdown:: GB200, B300 SXM, GB300
 
    .. list-table::
       :header-rows: 1
