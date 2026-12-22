@@ -36,7 +36,7 @@ jobs:
 
     - name: Test with pytest
       run: |
-        XLA_PYTHON_CLIENT_PREALLOCATE=false pytest --doctest-modules -ra -m "not slow" cuequivariance_jax
+        XLA_PYTHON_CLIENT_PREALLOCATE=false pytest --doctest-modules -x -m "not slow" cuequivariance_jax
 
   torch-gpu:
     runs-on: linux-amd64-gpu-l4-latest-1

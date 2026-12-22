@@ -44,16 +44,6 @@ runs:
           "$wheels"/cuequivariance_ops_cu13-*.whl \
           "$wheels"/cuequivariance_ops_jax_cu13-*.whl
 
-    - name: Put the CUDA libraries installed by pip on the library path
-      if: inputs.use-gpu == 'true'
-      shell: bash
-      run: |
-        # The CUDA backend links to libnvrtc and libcublas without a search path of its own,
-        # and JAX does not load them before it first uses the GPU.
-        cuda_libs="$(python -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")/nvidia/cu13/lib"
-        test -f "$cuda_libs/libnvrtc.so.13" || { echo "::error::no libnvrtc.so.13 in $cuda_libs"; exit 1; }
-        echo "LD_LIBRARY_PATH=$cuda_libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
-
     - name: Install common dependencies
       shell: bash
       run: |
