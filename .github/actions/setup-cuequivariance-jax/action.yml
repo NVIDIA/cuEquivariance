@@ -14,13 +14,14 @@ runs:
       if: inputs.use-gpu != 'true'
       shell: bash
       run: |
-        uv pip install -U pytest jax
+        # TODO(BIO-1767): drop the <0.12.2 pin once flax > 0.12.12 is released.
+        uv pip install -U pytest "jax<0.12.2"
 
     - name: Install JAX (GPU)
       if: inputs.use-gpu == 'true'
       shell: bash
       run: |
-        uv pip install -U pytest "jax[cuda12]"
+        uv pip install -U pytest "jax[cuda12]<0.12.2"
         uv pip install nvidia-cusolver-cu12==11.7.3.90
         uv pip install nvidia-cublas-cu12
     

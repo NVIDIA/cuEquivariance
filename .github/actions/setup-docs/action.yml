@@ -13,7 +13,8 @@ runs:
     - name: Install JAX and PyTorch dependencies
       shell: bash
       run: |
-        uv pip install -U pytest jax torch e3nn
+        # TODO(BIO-1767): drop the <0.12.2 pin once flax > 0.12.12 is released.
+        uv pip install -U pytest "jax<0.12.2" torch e3nn
         uv pip install "flax>=0.12.0"
     
     - name: Install packages
