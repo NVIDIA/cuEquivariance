@@ -1,3 +1,10 @@
+## Latest Changes
+
+### Fixed
+
+- [JAX] `cuex.triangle_multiplicative_update` no longer fails with `ptxas fatal: Unsupported .version` on CUDA 13 when Triton writes a newer PTX version than the `ptxas` that JAX uses can assemble, for example Triton 3.9 (PyTorch 2.16) on a machine whose `/usr/local/cuda` is CUDA 13.0. The PTX version is lowered to the one that `ptxas` accepts.
+- [JAX] When a Triton kernel does not compile, the error from Triton is reported as the cause of `RuntimeError: Failed to compile Triton kernel with any API version`. It used to be dropped.
+
 ## 0.14.1 (2026-12-17)
 
 ### Breaking Changes
