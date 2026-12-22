@@ -3,9 +3,15 @@ description: 'Install cuequivariance-jax with all JAX dependencies'
 
 inputs:
   use-gpu:
-    description: 'Install GPU dependencies (jax[cuda12], CUDA ops packages)'
+    description: 'Install JAX for CUDA 13 and the nightly CUDA backend (cuequivariance-ops-jax) built for CUDA 13. Needs the two inputs below.'
     required: false
     default: 'false'
+  nightly-wheels-user:
+    description: 'Account that can read the nightly wheels of the CUDA backend'
+    required: false
+  nightly-wheels-token:
+    description: 'Token of that account'
+    required: false
 
 runs:
   using: 'composite'
@@ -21,10 +27,23 @@ runs:
       if: inputs.use-gpu == 'true'
       shell: bash
       run: |
-        uv pip install -U pytest "jax[cuda12]<0.12.2"
-        uv pip install nvidia-cusolver-cu12==11.7.3.90
-        uv pip install nvidia-cublas-cu12
-    
+        # CUDA 13, because the nightly wheels of the CUDA backend are built for CUDA 13.
+        uv pip install -U pytest "jax[cuda13]<0.12.2"
+
+    - name: Install the CUDA backend
+      if: inputs.use-gpu == 'true'
+      shell: bash
+      env:
+        NIGHTLY_WHEELS_USER: ${{ inputs.nightly-wheels-user }}
+        NIGHTLY_WHEELS_TOKEN: ${{ inputs.nightly-wheels-token }}
+      run: |
+        wheels="$RUNNER_TEMP/backend-wheels"
+        .github/scripts/fetch_nightly_backend_wheels.sh "$wheels"
+        # --no-cache: these wheels must not enter the uv cache, which is saved for other runs.
+        uv pip install --no-cache \
+          "$wheels"/cuequivariance_ops_cu13-*.whl \
+          "$wheels"/cuequivariance_ops_jax_cu13-*.whl
+
     - name: Install common dependencies
       shell: bash
       run: |
@@ -43,3 +62,10 @@ runs:
       run: |
         python -c "import cuequivariance; print('cue', cuequivariance.__version__)"
         python -c "import cuequivariance_jax; print('cuex', cuequivariance_jax.__version__)"
+
+    - name: Verify the GPU and the CUDA backend
+      if: inputs.use-gpu == 'true'
+      shell: bash
+      run: |
+        python -c "import jax; assert jax.default_backend() == 'gpu'; print('GPU', jax.devices()[0])"
+        python -c "import cuequivariance_ops_jax; print('cue ops jax', cuequivariance_ops_jax.__version__)"
