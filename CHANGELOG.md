@@ -1,3 +1,9 @@
+## Latest Changes
+
+### Added
+
+- [Torch/JAX] Environment variable `CUEQUIVARIANCE_OPS_U1D_REBENCHMARK_ON_NEW_BATCH_SIZE`. With `1`, `uniform_1d` benchmarks its candidate kernels again at every new batch size. By default the kernels chosen by the first benchmark are used for every batch size. In JAX this default is a change: a new batch size used to start a new benchmark.
+
 ## 0.14.1 (2026-12-17)
 
 ### Breaking Changes
