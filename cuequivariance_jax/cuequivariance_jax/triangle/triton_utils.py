@@ -27,6 +27,7 @@ import hashlib
 import inspect
 import os
 import re
+import shutil
 import subprocess
 import zlib
 from typing import Any, Callable, Mapping, Sequence
@@ -35,6 +36,7 @@ import jax
 import jax.extend.core as jex_core
 import jax.numpy as jnp
 from jax import core
+from jax._src import lib as jax_lib
 from jax._src.lib import gpu_triton
 from jax.interpreters import mlir
 from packaging import version
@@ -90,45 +92,76 @@ _PTXAS_VERSION_CACHE = None
 _CUDA_VERSION_CACHE = None
 
 
+def _ptxas_candidates():
+    """Returns the ptxas binaries that JAX may assemble a kernel with."""
+    # JAX looks for ptxas in CUDA_HOME, in the system CUDA directories, in the
+    # directory of its pip CUDA packages and on PATH.
+    roots = [
+        os.environ.get("CUDA_HOME"),
+        "/usr/local/cuda",
+        "/opt/cuda",
+        getattr(jax_lib, "cuda_path", None),
+    ]
+    paths = [os.path.join(root, "bin", "ptxas") for root in roots if root]
+    paths.append(shutil.which("ptxas"))
+    paths = [os.path.realpath(path) for path in paths if path and os.path.exists(path)]
+    return list(dict.fromkeys(paths))
+
+
+def _ptx_version_of_cuda(major, minor):
+    """Maps the CUDA version of a ptxas to the PTX version requested from Triton."""
+    if major >= 13:
+        return 90 + (major - 13) * 10 + minor
+    if major == 12:
+        if minor >= 9:
+            return 87  # 88 only for sm_121 (GB10/DGX Spark)
+        if minor >= 8:
+            return 87
+        if minor >= 5:
+            return 85
+        return 80 + minor
+    if major == 11:
+        if minor >= 8:
+            return 78
+        return 70 + minor
+    return None
+
+
 def _get_max_ptx_version():
-    """Detects the maximum PTX version supported by the available ptxas."""
+    """Detects the maximum PTX version supported by every available ptxas."""
     global _PTXAS_VERSION_CACHE, _CUDA_VERSION_CACHE
     if _PTXAS_VERSION_CACHE is not None:
         return _PTXAS_VERSION_CACHE
 
-    try:
-        # Check ptxas version
-        result = subprocess.run(
-            ["ptxas", "--version"], capture_output=True, text=True, check=False
-        )
-        if result.returncode == 0:
-            # Example output: "Cuda compilation tools, release 12.6, V12.6.68"
-            match = re.search(r"release (\d+)\.(\d+)", result.stdout)
-            if match:
-                major, minor = int(match.group(1)), int(match.group(2))
-                _CUDA_VERSION_CACHE = (major, minor)
-                # Map CUDA version to PTX version
-                if major == 12:
-                    if minor >= 9:
-                        version = 87  # 88 only for sm_121 (GB10/DGX Spark)
-                    elif minor >= 8:
-                        version = 87
-                    elif minor >= 5:
-                        version = 85
-                    else:
-                        version = 80 + minor
-                elif major == 11:
-                    if minor >= 8:
-                        version = 78
-                    else:
-                        version = 70 + minor
-                else:
-                    version = None
-                _PTXAS_VERSION_CACHE = version
-    except Exception:
-        pass
+    found = []
+    for ptxas in _ptxas_candidates():
+        try:
+            result = subprocess.run(
+                [ptxas, "--version"], capture_output=True, text=True, check=False
+            )
+        except Exception:
+            continue
+        if result.returncode != 0:
+            continue
+        # Example output: "Cuda compilation tools, release 12.6, V12.6.68"
+        match = re.search(r"release (\d+)\.(\d+)", result.stdout)
+        if match:
+            major, minor = int(match.group(1)), int(match.group(2))
+            version = _ptx_version_of_cuda(major, minor)
+            if version is not None:
+                found.append((version, (major, minor)))
 
+    if found:
+        _PTXAS_VERSION_CACHE, _CUDA_VERSION_CACHE = min(found)
     return _PTXAS_VERSION_CACHE
+
+
+def _get_triton_default_ptx_version(compute_capability: int):
+    """Returns the PTX version Triton emits for this target when none is requested."""
+    try:
+        return cb.get_ptx_version_from_options(cb.CUDAOptions(), compute_capability)
+    except Exception:
+        return None
 
 
 def _get_triton_dtype(aval: core.ShapedArray) -> str:
@@ -178,6 +211,14 @@ def _compile_triton(
     ):
         max_ptx_version = 88
 
+    # For CUDA 13+, Triton takes the PTX version from its bundled ptxas, which can
+    # be newer than the ptxas JAX assembles with. Lower it to what that ptxas
+    # accepts, and never raise it: Triton's own ptxas assembles the same PTX.
+    if _CUDA_VERSION_CACHE and _CUDA_VERSION_CACHE[0] >= 13:
+        triton_ptx_version = _get_triton_default_ptx_version(compute_capability)
+        if triton_ptx_version is None or triton_ptx_version <= max_ptx_version:
+            max_ptx_version = None
+
     # Base options supported by all Triton versions
     cuda_options_kwargs = {
         "num_warps": num_warps,
@@ -207,6 +248,8 @@ def _compile_triton(
             "Please upgrade to Triton 3.4+ or downgrade to Triton 3.2.x."
         )
 
+    errors = []
+
     # Helper to try compilation with specific arguments
     def try_compile(signature_dict, **kwargs):
         try:
@@ -216,7 +259,8 @@ def _compile_triton(
                 target=tc.GPUTarget("cuda", compute_capability, 32),
                 options=options.__dict__,
             )
-        except (TypeError, AttributeError, CompilationError):
+        except (TypeError, AttributeError, CompilationError) as error:
+            errors.append(error)
             return None
 
     # 1. Try Triton 3.4.0+ API: constexprs should not be in signature
@@ -233,7 +277,11 @@ def _compile_triton(
         compiled = try_compile(signature_with_constexpr, constants=constants)
 
     if compiled is None:
-        raise RuntimeError("Failed to compile Triton kernel with any API version")
+        # The first attempt uses the API of the current Triton versions, so its
+        # error is the one a kernel that does not compile produces.
+        raise RuntimeError(
+            "Failed to compile Triton kernel with any API version"
+        ) from errors[0]
 
     # fmt: off
     args = (
