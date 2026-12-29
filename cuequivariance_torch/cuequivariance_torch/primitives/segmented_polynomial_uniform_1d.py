@@ -43,7 +43,7 @@ try:
         descriptor_text: Optional[torch.Tensor],
         output_layout: Optional[List[int]],
     ) -> List[torch.Tensor]:
-        return torch.ops.cuequivariance.uniform_1d(
+        return torch.ops.cuequivariance.uniform_1d.v2(
             handle,
             math_dtype,
             num_index,
@@ -55,8 +55,11 @@ try:
             descriptor_text,
             output_layout,
         )
-except ImportError:
+
+    _IMPORT_ERROR = None
+except ImportError as error:
     uniform_1d = None
+    _IMPORT_ERROR = error
 
 
 class SegmentedPolynomialFromUniform1dJit(nn.Module):
@@ -76,11 +79,11 @@ class SegmentedPolynomialFromUniform1dJit(nn.Module):
 
         if uniform_1d is None:
             raise ImportError(
-                "Failed to construct SegmentedPolynomialFromUniform1dJit: "
-                "the 'cuequivariance_ops_torch.uniform_1d' extension "
-                "is not available. Please install 'cuequivariance_ops_torch' "
-                "for method 'uniform_1d'."
-            )
+                "Failed to construct SegmentedPolynomialFromUniform1dJit: method 'uniform_1d' "
+                "needs the 'cuequivariance_ops_torch' release that matches this version of "
+                "'cuequivariance_torch'. Please install it, or upgrade it if an older version "
+                "is installed."
+            ) from _IMPORT_ERROR
 
         try:
             polynomial = polynomial.flatten_coefficient_modes()
