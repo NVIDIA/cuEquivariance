@@ -19,7 +19,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cuequivariance-torch"
-dynamic = ["version"]
+dynamic = ["version", "optional-dependencies"]
 description = "CUDA accelerated equivariant operations"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -27,6 +27,7 @@ authors = [{ name = "NVIDIA Corporation" }]
 requires-python = ">=3.10"
 dependencies = [
     "cuequivariance",
+    "packaging",
 ]
 classifiers = [
     "Intended Audience :: Developers",
@@ -40,13 +41,17 @@ classifiers = [
 
 [tool.hatch.version]
 path = "cuequivariance_torch/VERSION"
-pattern = "(?P<version>\\d+\\.\\d+\\.\\d+(?:[a-z]+\\d+)?)"
+pattern = '(?P<version>\S+)'
+
+[tool.hatch.metadata.hooks.custom]
 
 [tool.hatch.build.targets.wheel]
 packages = ["cuequivariance_torch"]
 force-include = { "Third_party_attr.txt" = "Third_party_attr.txt" }
 
 [tool.pytest.ini_options]
+# Doctest collection runs without Hatchling, which is only a build dependency.
+addopts = "--ignore-glob=*/hatch_build.py"
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
 ]
