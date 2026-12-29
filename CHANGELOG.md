@@ -1,3 +1,13 @@
+## Latest Changes
+
+### Breaking Changes
+
+- [Torch] Importing `cuequivariance_torch` now raises `RuntimeError` if the installed Torch backend has a different version. The backend remains optional, and development builds of either package can use a different version.
+
+### Added
+
+- [Torch] Install a matching CUDA backend with `pip install "cuequivariance-torch[cu12]"` or `pip install "cuequivariance-torch[cu13]"`.
+
 ## 0.14.1 (2026-12-17)
 
 ### Breaking Changes

@@ -18,8 +18,13 @@ pip install cuequivariance  # Installs only the core non-ML components
 
 # CUDA kernels
 pip install cuequivariance-ops-jax-cu12   # or -cu13
-pip install cuequivariance-ops-torch-cu12 # or -cu13
+pip install "cuequivariance-torch[cu12]"  # or [cu13]
 ```
+
+The PyTorch CUDA backend is optional. The `cu12` and `cu13` extras install the matching
+backend version. If you install the packages separately, `import cuequivariance_torch`
+raises an error when their versions differ, unless either version is a development
+build (for example, `0.15.0.dev1`).
 
 ## Agent skills
 

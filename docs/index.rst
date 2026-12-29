@@ -102,7 +102,11 @@ wheel that matches your CUDA version. The ``-cu13`` wheels contain kernels that 
 
       .. code-block:: bash
 
-         pip install cuequivariance-torch cuequivariance-ops-torch-cu13   # or -cu12
+         pip install "cuequivariance-torch[cu13]"  # or [cu12]
+
+      To use the frontend alone, install ``cuequivariance-torch`` without an extra.
+      If you install the backend separately, its version must match the frontend
+      version unless either package is a development build (for example, ``0.15.0.dev1``).
 
    .. tab-item:: JAX
 

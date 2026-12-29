@@ -17,11 +17,40 @@
 For AI coding assistants: run `python -m cuequivariance_torch skill` for detailed usage guidance.
 """
 
+import importlib.metadata
 import importlib.resources
+
+from packaging.version import Version as _Version
 
 __version__ = (
     importlib.resources.files(__package__).joinpath("VERSION").read_text().strip()
 )
+
+
+def _check_backend_version():
+    frontend = _Version(__version__)
+    if frontend.is_devrelease:
+        return
+
+    # Check installed packages before any layer tries to load the optional extension.
+    for package in (
+        "cuequivariance-ops-torch-cu12",
+        "cuequivariance-ops-torch-cu13",
+        "cuequivariance-ops-torch",  # local builds
+    ):
+        try:
+            backend = _Version(importlib.metadata.version(package))
+        except importlib.metadata.PackageNotFoundError:
+            continue
+        if not backend.is_devrelease and backend != frontend:
+            raise RuntimeError(
+                f"cuequivariance-torch {frontend} is incompatible with {package} {backend}. "
+                f"Install {package}=={frontend} or uninstall {package} to use the "
+                "PyTorch frontend without the CUDA backend."
+            )
+
+
+_check_backend_version()
 
 from .primitives.transpose import TransposeSegments, TransposeIrrepsLayout
 from .primitives.segmented_polynomial import SegmentedPolynomial
