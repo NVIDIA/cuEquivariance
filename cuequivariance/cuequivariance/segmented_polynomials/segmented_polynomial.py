@@ -366,7 +366,7 @@ class SegmentedPolynomial:
         if len(lines) > 0:
             lines[-1] = "╰─" + lines[-1][2:]
 
-        n = max(len(line) for line in lines)
+        n = max((len(line) for line in lines), default=0)
         lines = [
             line
             + " "
