@@ -2,7 +2,7 @@ name: Build Documentation and Deploy
 
 on:
   push:
-    branches: [ "main", "release" ]
+    branches: [ "main" ]
   workflow_dispatch:
 
 permissions:
