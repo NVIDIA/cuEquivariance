@@ -27,56 +27,39 @@ try:
         BATCH_DIM_BATCHED,
         BATCH_DIM_INDEXED,
         BATCH_DIM_SHARED,
+        export_arguments,
+        exporting,
+        register_descriptor,
     )
 
     def uniform_1d(
-        name: str,
+        handle: int,
         math_dtype: torch.dtype,
-        operand_extent: int,
-        num_inputs: int,
-        num_outputs: int,
         num_index: int,
-        buffer_dim: List[int],
-        buffer_num_segments: List[int],
         batch_dim: List[int],
         index_buffer: List[int],
-        dtypes: List[int],
-        num_operations: int,
-        num_operands: List[int],
-        operations: List[int],
-        num_paths: List[int],
-        path_indices_start: List[int],
-        path_coefficients_start: List[int],
-        path_indices: List[int],
-        path_coefficients: List[float],
         batch_size: int,
         tensors: List[torch.Tensor],
+        descriptor_text: Optional[torch.Tensor],
+        output_layout: Optional[List[int]],
     ) -> List[torch.Tensor]:
-        return torch.ops.cuequivariance.uniform_1d(
-            name,
+        return torch.ops.cuequivariance.uniform_1d.v2(
+            handle,
             math_dtype,
-            operand_extent,
-            num_inputs,
-            num_outputs,
             num_index,
-            buffer_dim,
-            buffer_num_segments,
             batch_dim,
             index_buffer,
-            dtypes,
-            num_operations,
-            num_operands,
-            operations,
-            num_paths,
-            path_indices_start,
-            path_coefficients_start,
-            path_indices,
-            path_coefficients,
             batch_size,
             tensors,
+            None,
+            descriptor_text,
+            output_layout,
         )
-except ImportError:
+
+    _IMPORT_ERROR = None
+except ImportError as error:
     uniform_1d = None
+    _IMPORT_ERROR = error
 
 
 class SegmentedPolynomialFromUniform1dJit(nn.Module):
@@ -96,11 +79,11 @@ class SegmentedPolynomialFromUniform1dJit(nn.Module):
 
         if uniform_1d is None:
             raise ImportError(
-                "Failed to construct SegmentedPolynomialFromUniform1dJit: "
-                "the 'cuequivariance_ops_torch.uniform_1d' extension "
-                "is not available. Please install 'cuequivariance_ops_torch' "
-                "for method 'uniform_1d'."
-            )
+                "Failed to construct SegmentedPolynomialFromUniform1dJit: method 'uniform_1d' "
+                "needs the 'cuequivariance_ops_torch' release that matches this version of "
+                "'cuequivariance_torch'. Please install it, or upgrade it if an older version "
+                "is installed."
+            ) from _IMPORT_ERROR
 
         try:
             polynomial = polynomial.flatten_coefficient_modes()
@@ -182,37 +165,53 @@ class SegmentedPolynomialFromUniform1dJit(nn.Module):
                 f"{math_dtype}"
             )
         self.math_dtype = math_dtype
-        self.operand_extent = operand_extent
-        self.buffer_dim = [o.ndim for o in polynomial.operands]
+        buffer_dim = [o.ndim for o in polynomial.operands]
         torch._assert(
-            all(buffer_dim in [0, 1] for buffer_dim in self.buffer_dim),
+            all(dim in [0, 1] for dim in buffer_dim),
             "For method 'uniform_1d', buffer dimensions must be 0 or 1.",
         )
-        self.buffer_num_segments = [len(o.segments) for o in polynomial.operands]
+        buffer_num_segments = [len(o.segments) for o in polynomial.operands]
         default_dtype_map = [
             0 if polynomial.num_inputs >= 1 else -1
         ] * polynomial.num_outputs
-        self.dtypes = list(range(self.num_inputs)) + (
+        dtypes = list(range(self.num_inputs)) + (
             default_dtype_map if output_dtype_map is None else output_dtype_map
         )
-        self.num_operations = len(polynomial.operations)
-        self.num_operands = [len(o.buffers) for o, stp in polynomial.operations]
-        self.operations = [b for o, stp in polynomial.operations for b in o.buffers]
-        self.num_paths = [stp.num_paths for o, stp in polynomial.operations]
-        self.path_indices_start = [0] + list(
+        operations = [list(o.buffers) for o, stp in polynomial.operations]
+        num_paths = [stp.num_paths for o, stp in polynomial.operations]
+        path_indices_start = [0] + list(
             accumulate(
                 [stp.num_paths * stp.num_operands for o, stp in polynomial.operations]
             )
         )[:-1]
-        self.path_coefficients_start = [0] + list(
+        path_coefficients_start = [0] + list(
             accumulate([stp.num_paths for o, stp in polynomial.operations])
         )[:-1]
-        self.path_indices = [
+        path_indices = [
             i for o, stp in polynomial.operations for p in stp.paths for i in p.indices
         ]
-        self.path_coefficients = [
+        path_coefficients = [
             float(p.coefficients) for o, stp in polynomial.operations for p in stp.paths
         ]
+        # The descriptor goes to the backend once, here. Calls refer to it by this handle.
+        self.handle = register_descriptor(
+            name,
+            operand_extent,
+            self.num_inputs,
+            self.num_outputs,
+            buffer_dim,
+            buffer_num_segments,
+            dtypes,
+            operations,
+            num_paths,
+            path_indices_start,
+            path_coefficients_start,
+            path_indices,
+            path_coefficients,
+        )
+        # An exported program carries these, so that it runs in a process that did not build
+        # this layer. The tensor is not a buffer: it stays out of the state dict.
+        self.descriptor_text, self.output_layout = export_arguments(self.handle)
 
         self.BATCH_DIM_AUTO = BATCH_DIM_AUTO
         self.BATCH_DIM_SHARED = BATCH_DIM_SHARED
@@ -289,25 +288,13 @@ class SegmentedPolynomialFromUniform1dJit(nn.Module):
                     batch_size = idx_shape.size(0)
 
         return uniform_1d(
-            self.name,
+            self.handle,
             math_dtype,
-            self.operand_extent,
-            self.num_inputs,
-            self.num_outputs,
             num_index,
-            self.buffer_dim,
-            self.buffer_num_segments,
             batch_dim,
             index_buffer,
-            self.dtypes,
-            self.num_operations,
-            self.num_operands,
-            self.operations,
-            self.num_paths,
-            self.path_indices_start,
-            self.path_coefficients_start,
-            self.path_indices,
-            self.path_coefficients,
             batch_size,
             tensors,
+            self.descriptor_text if exporting() else None,
+            self.output_layout if exporting() else None,
         )
