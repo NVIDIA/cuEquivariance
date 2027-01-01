@@ -171,14 +171,7 @@ class Subscripts(str):
                     mapping[m] = canonical_modes[0]
                     canonical_modes = canonical_modes[1:]
 
-        letters = sorted({m for m in self if m.isalpha()})
-
-        subscripts = str(self)
-        for i, m in enumerate(letters):
-            subscripts = subscripts.replace(m, f".{i}")
-
-        for i, m in enumerate(letters):
-            subscripts = subscripts.replace(f".{i}", mapping[m])
+        subscripts = str(self).translate(str.maketrans(mapping))
 
         if subscripts.endswith("+"):
             subscripts = subscripts[:-1]
